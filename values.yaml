@@ -1,0 +1,87 @@
+# CRITICAL: Explicitly set deployment mode
+deploymentMode: SingleBinary
+
+# Explicitly disable distributed mode components
+backend:
+  replicas: 0
+read:
+  replicas: 0 
+write:
+  replicas: 0
+
+# Disable SimpleScalable components too
+ingester:
+  replicas: 0
+querier:
+  replicas: 0
+queryFrontend:
+  replicas: 0
+distributor:
+  replicas: 0
+
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+indexGateway:
+  enabled: false
+gateway:
+  enabled: false
+monitoring:
+  selfMonitoring:
+    enabled: false
+  lokiCanary:
+    enabled: false
+
+# Enable ONLY singleBinary
+singleBinary:
+  replicas: 1
+  persistence:
+    enabled: true
+    size: 5Gi
+  
+  extraVolumes:
+    - name: loki-rules
+      configMap:
+        name: loki-rules
+  
+  extraVolumeMounts:
+    - name: loki-rules
+      mountPath: /loki/rules
+      readOnly: true
+
+loki:
+  auth_enabled: false
+  commonConfig:
+    replication_factor: 1
+  structuredConfig:
+    ruler:
+      rule_path: /tmp/loki/rules-temp
+      
+      # Where to read rule files from
+      storage:
+        type: local
+        local:
+          directory: /loki/rules
+      
+      alertmanager_url: http://prometheus-kube-prometheus-alertmanager.monitoring.svc:9093
+      enable_alertmanager_v2: true
+      enable_api: false
+      ring:
+        kvstore:
+          store: inmemory
+  storage:
+    type: filesystem
+    bucketNames:
+      chunks: chunks
+      ruler: ruler
+      admin: admin
+  schemaConfig:
+    configs:
+      - from: 2024-01-01
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h

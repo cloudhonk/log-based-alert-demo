@@ -1,0 +1,66 @@
+global:
+  resolve_timeout: 5m
+  slack_api_url: 'https://hooks.slack.com/services/your/slack/webhook/url'
+
+route:
+  group_wait: 5s
+  group_interval: 30s
+  repeat_interval: 1m
+
+  receiver: 'null'
+
+  routes:
+    - receiver: slack
+      matchers:
+        - severity =~ "critical"
+        - namespace =~ "monitoring"
+      continue: true
+
+receivers:
+  - name: "null"
+
+  - name: slack
+    slack_configs:
+      - send_resolved: true
+        channel: '#alert'
+        title: '{{ .CommonLabels.alertname }}'
+        text: |-
+          {{ range .Alerts }}
+          *Alert:* {{ .Annotations.summary }}
+          *Description:* {{ .Annotations.description }}
+          *Severity:* {{ .Labels.severity }}
+          *Namespace:* {{ .Labels.namespace }}
+          *Starts At:* {{ .StartsAt.Format "2006-01-02 15:04:05 UTC" }}
+          ---
+          {{ end }}
+
+inhibit_rules:
+  - target_matchers:
+      - severity =~ warning|info
+    source_matchers:
+      - severity = critical
+    equal:
+      - namespace
+      - alertname
+
+  - target_matchers:
+      - severity = info
+    source_matchers:
+      - severity = warning
+    equal:
+      - namespace
+      - alertname
+
+  - target_matchers:
+      - severity = info
+    source_matchers:
+      - alertname = InfoInhibitor
+    equal:
+      - namespace
+
+  - target_matchers:
+      - alertname = InfoInhibitor
+
+
+templates:
+  - /etc/alertmanager/config/*.tmpl

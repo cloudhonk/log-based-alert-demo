@@ -1,0 +1,141 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: custom-kube-events
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  groups:
+    - name: custom-kubernetes-events.rules
+      rules:
+
+        # 🔹 Pod Created
+        - alert: PodCreated
+          expr: changes(kube_pod_created[1m]) > 0
+          for: 1m
+          labels:
+            severity: info
+          annotations:
+            summary: "New pod created in cluster"
+            description: "Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} was created."
+
+        # 🔹 Pod Deleted (no longer exists)
+        - alert: PodDeleted
+          expr: absent(kube_pod_info{job="kube-state-metrics"}) == 1
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pod deleted"
+            description: "A pod was deleted. May be due to scale down, crash or manual deletion."
+
+        # 🔹 Pod Scaled (change in replica count)
+        - alert: DeploymentReplicasChanged
+          expr: changes(kube_deployment_spec_replicas[2m]) > 0
+          for: 1m
+          labels:
+            severity: info
+          annotations:
+            summary: "Deployment scaled"
+            description: "Deployment {{ $labels.deployment }} in namespace {{ $labels.namespace }} was scaled."
+
+        # 🔹 Namespace Created
+        - alert: NamespaceCreated
+          expr: changes(kube_namespace_created[1m]) > 0
+          for: 1m
+          labels:
+            severity: info
+          annotations:
+            summary: "New namespace created"
+            description: "Namespace {{ $labels.namespace }} was created."
+
+        # 🔹 Namespace Deleted
+        - alert: NamespaceDeleted
+          expr: absent(kube_namespace_status_phase{job="kube-state-metrics"}) == 1
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Namespace deleted"
+            description: "A namespace was deleted from the cluster."
+
+        # 🔹 High CPU Usage (Node level)
+        - alert: NodeHighCPUUsage
+          expr: (100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)) > 80
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High CPU usage on node"
+            description: "CPU usage on {{ $labels.instance }} is above 80%"
+
+        # 🔹 High Memory Usage (Node level)
+        - alert: NodeHighMemoryUsage
+          expr: (node_memory_Active_bytes / node_memory_MemTotal_bytes) > 0.8
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High memory usage on node"
+            description: "Memory usage on {{ $labels.instance }} is above 80%"
+
+        # 🔹 Pod Restarting Frequently
+        - alert: PodFrequentRestarts
+          expr: increase(kube_pod_container_status_restarts_total[5m]) > 3
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pod restarting frequently"
+            description: "Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} has restarted more than 3 times in 5 minutes"
+
+        # 🔹 Node Not Ready
+        - alert: NodeNotReady
+          expr: kube_node_status_condition{condition="Ready",status="true"} == 0
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Node not ready"
+            description: "Node {{ $labels.node }} is not in Ready state"
+
+        # 🔹 Disk Usage > 80%
+        - alert: NodeDiskAlmostFull
+          expr: (node_filesystem_size_bytes{mountpoint="/"} - node_filesystem_free_bytes{mountpoint="/"}) / node_filesystem_size_bytes{mountpoint="/"} > 0.8
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Disk almost full"
+            description: "Disk usage on {{ $labels.instance }} is over 80%"
+
+        # 🔹 Kubelet Down
+        - alert: KubeletDown
+          expr: absent(up{job="kubelet"} == 1)
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Kubelet service down"
+            description: "Kubelet is down on one or more nodes"
+
+        # 🔹 API Server High Error Rate
+        - alert: APIServerErrorRate
+          expr: rate(apiserver_request_total{code=~"5.."}[5m]) > 1
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "API server 5xx error rate high"
+            description: "The Kubernetes API server is returning 5xx errors at a high rate"
+
+        # 🔹 CrashLoopBackOff (redundant if already added, for clarity)
+        - alert: PodCrashLoopBackOff
+          expr: kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"} > 0
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Pod crash looping"
+            description: "Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} is in CrashLoopBackOff"
