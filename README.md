@@ -1,15 +1,5 @@
 ## Enable logs based alerts - Loki
 
-### Architecture Overview
-
-Kubernetes Cluster
-│
-├── Alertmanager → Alert routing & notifications
-├── Prometheus → Metrics collection & storage
-├── Loki → Log aggregation
-├── Promtail → Log shipping agent
-└── Grafana → Dashboards & visualization
-
 ### Components
 
 1. **Prometheus**: Collects and stores metrics from various sources within the Kubernetes cluster.
